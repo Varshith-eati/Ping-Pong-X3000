@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ping Pong Arcade</title>
+    <meta name="description" content="A modern arcade Ping Pong game with dual control modes, customizable ball speeds, custom rod names, and target points.">
+    <!-- Modern Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="container">
+        <!-- Canvas for particle sparks on paddle hits & goals -->
+        <canvas id="fxCanvas"></canvas>
+
+        <!-- Court Background & Markings -->
+        <div class="court-background">
+            <div class="court-grid"></div>
+            <div class="court-center-line"></div>
+            <div class="court-center-circle"></div>
+        </div>
+
+        <!-- In-Game HUD -->
+        <header id="hud" class="glass-panel">
+            <div class="hud-section hud-left">
+                <div class="badge mode-badge" id="hudModeBadge">Mode: Sync</div>
+                <div class="badge diff-badge" id="hudDiffBadge">Speed: Medium</div>
+            </div>
+
+            <div class="hud-section hud-center" id="scoreBoard">
+                <!-- Mode 1: Solo Rally Score Display -->
+                <div id="soloScoreDisplay" class="score-container">
+                    <div class="score-box">
+                        <span class="score-label">RALLY</span>
+                        <span class="score-value" id="currentRally">0</span>
+                    </div>
+                    <div class="score-divider">:</div>
+                    <div class="score-box">
+                        <span class="score-label">BEST</span>
+                        <span class="score-value highlight" id="bestRally">0</span>
+                    </div>
+                </div>
+
+                <!-- Mode 2: 2-Player Score Display -->
+                <div id="versusScoreDisplay" class="score-container hidden">
+                    <div class="score-box p1-score-box">
+                        <span class="score-label" id="p1ScoreLabel">PLAYER 1</span>
+                        <span class="score-value" id="p1Score">0</span>
+                    </div>
+                    <div class="score-divider">VS</div>
+                    <div class="score-box p2-score-box">
+                        <span class="score-label" id="p2ScoreLabel">PLAYER 2</span>
+                        <span class="score-value" id="p2Score">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hud-section hud-right">
+                <button id="soundToggleBtn" class="icon-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">
+                    <span id="soundIcon">🔊</span>
+                </button>
+                <button id="pauseBtn" class="icon-btn" title="Pause Game (Esc)" aria-label="Pause Game">
+                    <span>⏸</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Paddles & Ball -->
+        <div id="rod1" class="paddle paddle-top">
+            <span class="paddle-tag" id="rod1Tag">Player 1</span>
+            <div class="paddle-glow"></div>
+        </div>
+
+        <div id="ball">
+            <div class="ball-core"></div>
+            <div class="ball-glow"></div>
+        </div>
+
+        <div id="rod2" class="paddle paddle-bottom">
+            <span class="paddle-tag" id="rod2Tag">Player 2</span>
+            <div class="paddle-glow"></div>
+        </div>
+
+        <!-- Controls Helper Overlay -->
+        <div id="controlsHint" class="controls-hint">
+            <div id="hintSync" class="hint-group">
+                <span class="key-pill">A</span> / <span class="key-pill">D</span> or <span class="key-pill">◄</span> <span class="key-pill">►</span> Moves Both Rods
+            </div>
+            <div id="hintVersus" class="hint-group hidden">
+                <div class="hint-player p1-hint">
+                    <span class="hint-label" id="hintP1Name">P1:</span>
+                    <span class="key-pill">W</span><span class="key-pill">A</span><span class="key-pill">S</span><span class="key-pill">D</span>
+                </div>
+                <div class="hint-player p2-hint">
+                    <span class="hint-label" id="hintP2Name">P2:</span>
+                    <span class="key-pill">▲</span><span class="key-pill">◄</span><span class="key-pill">▼</span><span class="key-pill">►</span>
+                </div>
+            </div>
+            <div class="hint-action">Press <span class="key-pill">SPACE</span> or <span class="key-pill">ENTER</span> to Serve Ball</div>
+        </div>
+
+        <!-- Touch Controls for Mobile/Tablets -->
+        <div id="touchControls" class="touch-controls">
+            <div class="touch-zone touch-top" id="touchTopZone">
+                <button class="touch-btn" id="touchP1Left">◀</button>
+                <button class="touch-btn" id="touchP1Right">▶</button>
+            </div>
+            <button class="touch-serve-btn" id="touchServeBtn">SERVE BALL</button>
+            <div class="touch-zone touch-bottom" id="touchBottomZone">
+                <button class="touch-btn" id="touchP2Left">◀</button>
+                <button class="touch-btn" id="touchP2Right">▶</button>
+            </div>
+        </div>
+
+        <!-- Start / Settings Modal -->
+        <div id="startModal" class="modal-overlay active">
+            <div class="modal-card glass-panel">
+                <div class="logo-area">
+                    <h1 class="game-title">PING<span>PONG</span></h1>
+                    <p class="game-tagline">ARCADE EDITION</p>
+                </div>
+
+                <div class="modal-body">
+                    <!-- Custom Rod Names -->
+                    <div class="config-group">
+                        <label class="config-label">CUSTOMIZE ROD NAMES</label>
+                        <div class="names-input-grid">
+                            <div class="name-field">
+                                <label for="player1NameInput" class="sub-label">Top Rod (Player 1)</label>
+                                <input type="text" id="player1NameInput" maxlength="15" value="Player 1" placeholder="Enter Player 1 Name" autocomplete="off">
+                            </div>
+                            <div class="name-field">
+                                <label for="player2NameInput" class="sub-label">Bottom Rod (Player 2)</label>
+                                <input type="text" id="player2NameInput" maxlength="15" value="Player 2" placeholder="Enter Player 2 Name" autocomplete="off">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Game Mode Selection -->
+                    <div class="config-group">
+                        <label class="config-label">SELECT GAME MODE</label>
+                        <div class="mode-cards-grid">
+                            <div class="mode-card active" data-mode="sync" id="modeCardSync">
+                                <div class="mode-icon">⚡</div>
+                                <h3>MODE 1: SYNCHRONOUS</h3>
+                                <p>Control both rods simultaneously. Keep rallying the ball back and forth to reach the highest score!</p>
+                                <div class="mode-keys">Controls: [A] [D] or [◄] [►]</div>
+                            </div>
+                            <div class="mode-card" data-mode="versus" id="modeCardVersus">
+                                <div class="mode-icon">⚔️</div>
+                                <h3>MODE 2: 2-PLAYER DUEL</h3>
+                                <p>Two players control the rods independently. Play a match to see who reaches the target score first!</p>
+                                <div class="mode-keys">Top: [W A S D] | Bottom: [Arrow Keys]</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Ball Speed & Difficulty -->
+                    <div class="config-group">
+                        <div class="label-row">
+                            <label class="config-label">BALL SPEED & DIFFICULTY</label>
+                            <span class="speed-indicator" id="speedLabelText">Medium (Speed 7)</span>
+                        </div>
+                        <div class="difficulty-presets">
+                            <button type="button" class="diff-btn" data-speed="4" data-name="Easy">EASY</button>
+                            <button type="button" class="diff-btn active" data-speed="7" data-name="Medium">MEDIUM</button>
+                            <button type="button" class="diff-btn" data-speed="10" data-name="Hard">HARD</button>
+                            <button type="button" class="diff-btn" data-speed="14" data-name="Insane">INSANE</button>
+                        </div>
+                        <div class="speed-slider-wrap">
+                            <input type="range" id="ballSpeedSlider" min="3" max="16" value="7" step="1">
+                            <div class="slider-marks">
+                                <span>Slow (3)</span>
+                                <span>Medium (7)</span>
+                                <span>Fast (10)</span>
+                                <span>Insane (16)</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Multiplayer Target Points (with Custom Points > 10) -->
+                    <div class="config-group hidden" id="targetScoreGroup">
+                        <div class="label-row">
+                            <label class="config-label">POINTS TO WIN</label>
+                            <span class="speed-indicator" id="targetScoreDisplay">5 Points</span>
+                        </div>
+                        <div class="target-score-selector">
+                            <button type="button" class="target-btn active" data-target="5">5 PTS</button>
+                            <button type="button" class="target-btn" data-target="7">7 PTS</button>
+                            <button type="button" class="target-btn" data-target="10">10 PTS</button>
+                            <button type="button" class="target-btn" data-target="custom" id="customTargetBtn">CUSTOM</button>
+                        </div>
+                        <div class="custom-target-wrap hidden" id="customTargetWrap">
+                            <div class="custom-input-box">
+                                <label for="customScoreInput">Set custom points (e.g. 11, 15, 21):</label>
+                                <div class="number-input-row">
+                                    <input type="number" id="customScoreInput" min="1" max="100" value="15" step="1">
+                                    <span class="custom-pts-badge">Points to Win</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="modal-footer">
+                    <button id="startGameBtn" class="glow-btn primary-btn">PLAY GAME</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Pause Modal -->
+        <div id="pauseModal" class="modal-overlay">
+            <div class="modal-card glass-panel small-card">
+                <h2>GAME PAUSED</h2>
+                <p class="pause-subtitle">Press ESC or click Resume to continue</p>
+                
+                <div class="pause-options">
+                    <div class="config-group compact">
+                        <label class="config-label">BALL SPEED (<span id="pauseSpeedVal">7</span>)</label>
+                        <input type="range" id="pauseSpeedSlider" min="3" max="16" value="7">
+                    </div>
+                </div>
+
+                <div class="modal-action-buttons">
+                    <button id="resumeGameBtn" class="glow-btn primary-btn">RESUME</button>
+                    <button id="restartMatchBtn" class="glow-btn secondary-btn">RESTART ROUND</button>
+                    <button id="exitToMenuBtn" class="glow-btn danger-btn">MAIN MENU</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Over / Winner Modal -->
+        <div id="gameOverModal" class="modal-overlay">
+            <div class="modal-card glass-panel">
+                <div class="victory-header">
+                    <div class="trophy-icon" id="resultIcon">🏆</div>
+                    <h2 id="winnerHeading">MATCH FINISHED</h2>
+                    <p id="winnerSubtext">Great game!</p>
+                </div>
+
+                <div class="match-stats-grid">
+                    <div class="stat-card">
+                        <span class="stat-title" id="statScoreTitle">FINAL SCORE</span>
+                        <span class="stat-number" id="statFinalScore">0 - 0</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-title">MAX RALLY</span>
+                        <span class="stat-number" id="statMaxRally">0</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-title">BALL SPEED</span>
+                        <span class="stat-number" id="statSpeed">7</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-title">TOTAL HITS</span>
+                        <span class="stat-number" id="statTotalHits">0</span>
+                    </div>
+                </div>
+
+                <div class="modal-action-buttons">
+                    <button id="playAgainBtn" class="glow-btn primary-btn">PLAY AGAIN</button>
+                    <button id="returnToMenuBtn" class="glow-btn secondary-btn">MAIN MENU</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
